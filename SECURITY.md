@@ -7,8 +7,8 @@ send an email to the security team at
 ## Security Incident Handling Process
 
 Our security process is detailed in our
-[security
-center](https://developer.trustedfirmware.org/w/mbed-tls/security-center/).
+[online
+documentation](https://mbed-tls.readthedocs.io/en/latest/project/vulnerabilities/).
 
 Its primary goal is to ensure fixes are ready to be deployed when the issue
 goes public.
@@ -104,6 +104,12 @@ model, they need to be mitigated by physical countermeasures.
 
 ### Caveats
 
+#### Compiler-induced side channels
+
+Mbed TLS is mostly written in C. We use standard C except with known compilers, so we do not expect compilers to introduce direct vulnerabilities. However, compilers can introduce [timing side channels](#timing-attacks) in code that was intended to be constant-time. Mbed TLS includes countermeasures to try to prevent this. But given the diversity of compilers, compiler options and target platforms, this prevention may not be complete.
+
+We recommend compiling Mbed TLS with commonly used levels of optimizations, such as `-O2` or `-Os`. We will generally treat exploitable timing side channels as a vulnerability if they appear with a common compiler at a common level of optimization. Higher levels of optimization such as `-O3` or `-Oz` are still likely to be safe but are less scrutinized. We do not recommend using individual options that might introduce data-dependent timing, and we will not try to work around such optimizations if they are not part of a commonly used level.
+
 #### Out-of-scope countermeasures
 
 Mbed TLS has evolved organically and a well defined threat model hasn't always
@@ -121,17 +127,25 @@ Currently there are four block ciphers in Mbed TLS: AES, CAMELLIA, ARIA and
 DES. The pure software implementation in Mbed TLS implementation uses lookup
 tables, which are vulnerable to timing attacks.
 
+The pure software implementation of GCM also uses lookup tables for GHASH
+multiplication. Its table accesses depend on data derived from the key and
+processed message, and are vulnerable to timing attacks even if the block
+cipher implementation itself does not use lookup tables. This caveat applies
+to both encryption and decryption with software GCM.
+
 These timing attacks can be physical, local or depending on network latency
 even a remote. The attacks can result in key recovery.
 
 **Workarounds:**
 
-- Turn on hardware acceleration for AES. This is supported only on selected
-  architectures and currently only available for AES. See configuration options
-  `MBEDTLS_AESCE_C`, `MBEDTLS_AESNI_C` and `MBEDTLS_PADLOCK_C` for details.
+- Turn on hardware acceleration for AES and GCM. This is supported only on
+  selected architectures. See configuration options `MBEDTLS_AESCE_C`,
+  `MBEDTLS_AESNI_C` and `MBEDTLS_PADLOCK_C` for details. `MBEDTLS_PADLOCK_C`
+  accelerates AES but not GCM.
 - Add a secure alternative implementation (typically hardware acceleration) for
-  the vulnerable cipher. See the [Alternative Implementations
-Guide](docs/architecture/alternative-implementations.md) for more information.
+  the vulnerable cipher (and GHASH if using GCM). See the [Alternative
+  Implementations Guide](docs/architecture/alternative-implementations.md) for
+  more information.
 - Use cryptographic mechanisms that are not based on block ciphers. In
   particular, for authenticated encryption, use ChaCha20/Poly1305 instead of
   block cipher modes. For random generation, use HMAC\_DRBG instead of CTR\_DRBG.

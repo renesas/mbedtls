@@ -792,7 +792,7 @@ component_test_everest () {
     make test
 
     msg "test: metatests (clang, ASan)"
-    tests/scripts/run-metatests.sh any asan poison
+    framework/scripts/run-metatests.sh any asan poison
 
     msg "test: Everest ECDH context - ECDH-related part of ssl-opt.sh (ASan build)" # ~ 5s
     tests/ssl-opt.sh -f ECDH
@@ -3365,5 +3365,19 @@ component_test_min_mpi_window_size () {
     make
 
     msg "test: MBEDTLS_MPI_WINDOW_SIZE=1 - main suites (inc. selftests) (ASan build)" # ~ 10s
+    make test
+}
+
+component_tests_pkcs5_with_limited_pbkdf2_iteration_count() {
+    msg "build: crypto with MBEDTLS_PK_DECRYPT_MAX_ITERATIONS = 15k"
+
+    # The default configuration is already fine to test PKCS5. We just need
+    # to tweak the max iteration count.
+    scripts/config.py set MBEDTLS_PK_DECRYPT_MAX_ITERATIONS 15000
+
+    CC=$ASAN_CC cmake -D CMAKE_BUILD_TYPE:String=Asan .
+    make
+
+    msg "test: crypto with MBEDTLS_PK_DECRYPT_MAX_ITERATIONS = 15k"
     make test
 }

@@ -104,7 +104,8 @@ psa_status_t mbedtls_psa_ecp_load_representation(
      * speculatively and the key is actually of a different type. */
     MBEDTLS_CT_NULLIFY_IF_SPECULATING_EQ(data,
                                          type & ~(PSA_KEY_TYPE_ECC_CURVE_MASK |
-                                                  PSA_KEY_TYPE_CATEGORY_FLAG_PAIR),
+                                                  PSA_KEY_TYPE_CATEGORY_FLAG_PAIR |
+                                                  PSA_KEY_TYPE_VENDOR_FLAG),
                                          PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE);
 
     if (PSA_KEY_TYPE_IS_PUBLIC_KEY(type) &&

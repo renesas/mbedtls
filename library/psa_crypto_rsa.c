@@ -75,17 +75,13 @@ psa_status_t mbedtls_psa_rsa_load_representation(
         /* Avoid potentially leaking information through the timing of the
          * parsing of the key material if this function was called
          * speculatively and the key is actually of a different type. */
-        MBEDTLS_CT_NULLIFY_IF_SPECULATING_EQ(data,
-                                             type,
-                                             PSA_KEY_TYPE_RSA_KEY_PAIR);
+        MBEDTLS_CT_NULLIFY_IF_SPECULATING(data, PSA_KEY_TYPE_IS_RSA_KEY_PAIR(type));
         status = mbedtls_to_psa_error(mbedtls_rsa_parse_key(*p_rsa, data, data_length));
     } else {
         /* Avoid potentially leaking information through the timing of the
          * parsing of the key material if this function was called
          * speculatively and the key is actually of a different type. */
-        MBEDTLS_CT_NULLIFY_IF_SPECULATING_EQ(data,
-                                             type,
-                                             PSA_KEY_TYPE_RSA_PUBLIC_KEY);
+        MBEDTLS_CT_NULLIFY_IF_SPECULATING(data, PSA_KEY_TYPE_IS_RSA(type));
         status = mbedtls_to_psa_error(mbedtls_rsa_parse_pubkey(*p_rsa, data, data_length));
     }
     if (status != PSA_SUCCESS) {
@@ -104,6 +100,18 @@ psa_status_t mbedtls_psa_rsa_load_representation(
     if (status != PSA_SUCCESS) {
         goto exit;
     }
+
+#if defined (MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C) && defined(MBEDTLS_RSA_ALT)
+    if (PSA_KEY_TYPE_IS_VENDOR_DEFINED(type))
+    {
+        /* Setup the vendor context flag */
+        (*p_rsa)->vendor_ctx = (bool *) true;
+    }
+    else
+    {
+        /* Do nothing */
+    }
+#endif /* MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C */
 
 exit:
     return status;
@@ -227,7 +235,7 @@ psa_status_t mbedtls_psa_rsa_export_public_key(
         * defined(MBEDTLS_PSA_BUILTIN_KEY_TYPE_RSA_PUBLIC_KEY) */
 
 #if defined(MBEDTLS_PSA_BUILTIN_KEY_TYPE_RSA_KEY_PAIR_GENERATE)
-static psa_status_t psa_rsa_read_exponent(const uint8_t *e_bytes,
+psa_status_t psa_rsa_read_exponent(const uint8_t *e_bytes,
                                           size_t e_length,
                                           int *exponent)
 {
@@ -644,7 +652,7 @@ psa_status_t mbedtls_psa_asymmetric_decrypt(const psa_key_attributes_t *attribut
 
     *output_length = 0;
 
-    if (attributes->type == PSA_KEY_TYPE_RSA_KEY_PAIR) {
+    if( PSA_KEY_TYPE_IS_RSA_KEY_PAIR (attributes->type) ) {
 #if defined(MBEDTLS_PSA_BUILTIN_ALG_RSA_PKCS1V15_CRYPT) || \
         defined(MBEDTLS_PSA_BUILTIN_ALG_RSA_OAEP)
         mbedtls_rsa_context *rsa = NULL;

@@ -104,7 +104,8 @@ psa_status_t mbedtls_psa_ecp_load_representation(
      * speculatively and the key is actually of a different type. */
     MBEDTLS_CT_NULLIFY_IF_SPECULATING_EQ(data,
                                          type & ~(PSA_KEY_TYPE_ECC_CURVE_MASK |
-                                                  PSA_KEY_TYPE_CATEGORY_FLAG_PAIR),
+                                                  PSA_KEY_TYPE_CATEGORY_FLAG_PAIR |
+                                                  PSA_KEY_TYPE_VENDOR_FLAG),
                                          PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE);
 
     if (PSA_KEY_TYPE_IS_PUBLIC_KEY(type) &&
@@ -127,6 +128,13 @@ psa_status_t mbedtls_psa_ecp_load_representation(
          * format, meaning their curve_bytes is equal to the amount of input. */
     }
 
+#if defined (MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C) && defined(MBEDTLS_ECP_ALT)
+    curve_bytes = ( 0U != PSA_ECC_BYTES_VENDOR_RAW(curve_bytes) ) ?
+                    PSA_ECC_BYTES_VENDOR_RAW(curve_bytes) : curve_bytes ;
+
+    curve_bits =  ( 0U != PSA_ECC_BITS_VENDOR_RAW(curve_bytes) ) ?
+    		        PSA_ECC_BITS_VENDOR_RAW(curve_bytes) : PSA_BYTES_TO_BITS(curve_bytes) ;
+#else
     if (explicit_bits) {
         /* With an explicit bit-size, the data must have the matching length. */
         if (curve_bytes != PSA_BITS_TO_BYTES(curve_bits)) {
@@ -138,6 +146,7 @@ psa_status_t mbedtls_psa_ecp_load_representation(
          * at this stage is rounded up to the nearest multiple of 8. */
         curve_bits = PSA_BYTES_TO_BITS(curve_bytes);
     }
+#endif
 
     /* Allocate and initialize a key representation. */
     ecp = mbedtls_calloc(1, sizeof(mbedtls_ecp_keypair));
@@ -203,6 +212,15 @@ psa_status_t mbedtls_psa_ecp_load_representation(
     }
 
     *p_ecp = ecp;
+#if defined (MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C) && defined(MBEDTLS_ECP_ALT)
+    if (PSA_KEY_TYPE_IS_VENDOR_DEFINED(type))
+    {
+        /* Setup the vendor context flag */
+    	(*p_ecp)->grp.vendor_ctx = (bool *) true;
+
+    }
+#endif /* MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C */
+
 exit:
     if (status != PSA_SUCCESS) {
         mbedtls_ecp_keypair_free(ecp);
@@ -298,8 +316,32 @@ psa_status_t mbedtls_psa_ecp_export_key(psa_key_type_t type,
 
         return status;
     } else {
+        uint32_t private_key_bytes = 0;
+
+#if defined (MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C) && defined(MBEDTLS_ECP_ALT)
+        if (PSA_KEY_TYPE_IS_VENDOR_DEFINED(type))
+        {
+            /* Setup the vendor private key size. The
+             * mbedtls_ecp_write_key() fn seems to require buffer greater than key size  */
+            private_key_bytes = RM_PSA_CRYPTO_ECC_KEY_WRAPPED_SIZE_BYTES(ecp->grp.nbits);
+        }
+        else
+#endif /* MBEDTLS_PSA_CRYPTO_ACCEL_DRV_C */
+        {
+            private_key_bytes = PSA_BITS_TO_BYTES( ecp->grp.nbits);
+        }
+
+        if( data_size < private_key_bytes )
+            return PSA_ERROR_BUFFER_TOO_SMALL;
+
         status = mbedtls_to_psa_error(
             mbedtls_ecp_write_key_ext(ecp, data_length, data, data_size));
+        if (status == PSA_SUCCESS) {
+            *data_length = private_key_bytes;
+        } else {
+            memset(data, 0, data_size);
+        }
+
         return status;
     }
 }
